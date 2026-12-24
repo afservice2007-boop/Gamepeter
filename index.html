@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Endless Realm Runner - มินิเกมวนลูปอัพพลัง</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            font-family: 'Kanit', sans-serif;
+        }
+
+        body {
+            background-color: #111318;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 800px;
+            background: #1a1d24;
+            border-radius: 16px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.7);
+            overflow: hidden;
+            border: 2px solid #2d3340;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ส่วนแสดงผลบนสุด */
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            background: #151821;
+            border-bottom: 1px solid #2a2f3d;
+            font-size: 14px;
+        }
+
+        .hud-group {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .badge {
+            background: #232836;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid #353c4f;
+        }
+
+        .gold { color: #ffd700; }
+        .gem { color: #00e5ff; }
+        .stage { color: #a78bfa; }
+
+        /* พื้นที่ Canvas เกม */
+        #canvas-wrapper {
+            position: relative;
+            width: 100%;
+            height: 280px;
+            background: #000;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* แถบข้อความแจ้งเตือนบนจอ */
+        #floating-banner {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.65);
+            padding: 4px 16px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #fff;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.15);
+            transition: opacity 0.3s;
+        }
+
+        /* ปุ่มควบคุมความเร็ว & รีเซ็ต */
+        #controls-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 20px;
+            background: #181b23;
+            border-bottom: 1px solid #2a2f3d;
+        }
+
+        .ctrl-btn {
+            background: #2a3040;
+            color: #e2e8f0;
+            border: none;
+            padding: 5px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .ctrl-btn:hover { background: #3b4459; }
+        .ctrl-btn.active { background: #6366f1; color: #fff; }
+        .ctrl-btn.prestige {
+            background: linear-gradient(135deg, #00c6ff, #0072ff);
+            color: white;
+        }
+        .ctrl-btn.prestige:disabled {
+            background: #2d3340;
+            color: #64748b;
+            cursor: not-allowed;
+        }
+
+        /* แผงอัปเกรดด้านล่าง */
+        #upgrades-panel {
+            padding: 16px;
+            background: #1e222d;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+        }
+
+        .upgrade-card {
+            background: #262b38;
+            border: 1px solid #384052;
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: transform 0.1s, border-color 0.2s, background 0.2s;
+        }
+
+        .upgrade-card:hover:not(.disabled) {
+            background: #2f3647;
+            border-color: #6366f1;
+            transform: translateY(-2px);
+        }
+
+        .upgrade-card:active:not(.disabled) {
+            transform: translateY(0px);
+        }
+
+        .upgrade-card.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .up-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #f8fafc;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .up-lvl {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .up-desc {
+            font-size: 12px;
+            color: #cbd5e1;
+            margin: 6px 0;
+        }
+
+        .up-cost {
+            font-size: 13px;
+            font-weight: 700;
+            color: #ffd700;
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- HUD -->
+    <div id="hud">
+        <div class="hud-group">
+            <div class="badge stage" id="stage-display">ด่าน 1 - ทุ่งหญ้าเริ่มต้น</div>
+            <div class="badge" id="loop-display">ลูปที่: 1</div>
+        </div>
+        <div class="hud-group">
+            <div class="badge gold">💰 <span id="gold-display">0</span></div>
+            <div class="badge gem" title="ได้จากการจุติ (Prestige) เพื่อคูณดาเมจถาวร">💎 <span id="gem-display">0</span></div>
+        </div>
+    </div>
+
+    <!-- Game Canvas -->
+    <div id="canvas-wrapper">
+        <canvas id="gameCanvas" width="800" height="280"></canvas>
+        <div id="floating-banner">กำลังเดินทาง...</div>
+    </div>
+
+    <!-- Controls Bar -->
+    <div id="controls-bar">
+        <div style="display:flex; gap:8px; align-items:center;">
+            <span style="font-size:13px; color:#94a3b8;">ความเร็ว:</span>
+            <button class="ctrl-btn active" id="speed-1" onclick="setSpeed(1)">1x</button>
+            <button class="ctrl-btn" id="speed-2" onclick="setSpeed(2)">2x</button>
+            <button class="ctrl-btn" id="speed-4" onclick="setSpeed(4)">4x</button>
+        </div>
+        <button class="ctrl-btn prestige" id="prestige-btn" onclick="doPrestige()" disabled>
+            ✨ จุติ (รับ +1 💎 ที่ด่าน 5)
+        </button>
+    </div>
+
+    <!-- Upgrades Panel -->
+    <div id="upgrades-panel">
+        <div class="upgrade-card" id="up-atk" onclick="buyUpgrade('atk')">
+            <div class="up-title"><span>⚔️ พลังโจมตี</span> <span class="up-lvl" id="lvl-atk">Lv.1</span></div>
+            <div class="up-desc" id="desc-atk">ดาเมจ: 12</div>
+            <div class="up-cost" id="cost-atk">💰 15</div>
+        </div>
+        <div class="upgrade-card" id="up-hp" onclick="buyUpgrade('hp')">
+            <div class="up-title"><span>❤️ พลังชีวิต</span> <span class="up-lvl" id="lvl-hp">Lv.1</span></div>
+            <div class="up-desc" id="desc-hp">HP สูงสุด: 100</div>
+            <div class="up-cost" id="cost-hp">💰 15</div>
+        </div>
+        <div class="upgrade-card" id="up-crit" onclick="buyUpgrade('crit')">
+            <div class="up-title"><span>⚡ คริติคอล</span> <span class="up-lvl" id="lvl-crit">Lv.1</span></div>
+            <div class="up-desc" id="desc-crit">โอกาส: 5% (x2)</div>
+            <div class="up-cost" id="cost-crit">💰 30</div>
+        </div>
+        <div class="upgrade-card" id="up-spd" onclick="buyUpgrade('spd')">
+            <div class="up-title"><span>👟 ความเร็วตี</span> <span class="up-lvl" id="lvl-spd">Lv.1</span></div>
+            <div class="up-desc" id="desc-spd">ความเร็ว: 1.0/วิ</div>
+            <div class="up-cost" id="cost-spd">💰 40</div>
+        </div>
+        <div class="upgrade-card" id="up-gold" onclick="buyUpgrade('gold')">
+            <div class="up-title"><span>💰 โบนัสทอง</span> <span class="up-lvl" id="lvl-gold">Lv.1</span></div>
+            <div class="up-desc" id="desc-gold">รับทอง: +0%</div>
+            <div class="up-cost" id="cost-gold">💰 25</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // ข้อมูลฉากที่เปลี่ยนไปเรื่อยๆ (Biomes)
+    const BIOMES = [
+        { name: "ทุ่งหญ้าเริ่มต้น", skyTop: "#38bdf8", skyBot: "#bae6fd", ground: "#22c55e", hill: "#16a34a", tree: "#15803d", enemyColor: "#ef4444" },
+        { name: "ทะเลทรายสุริยัน", skyTop: "#f59e0b", skyBot: "#fde68a", ground: "#eab308", hill: "#ca8a04", tree: "#a16207", enemyColor: "#d97706" },
+        { name: "ป่ามืดต้องคำสาป", skyTop: "#1e1b4b", skyBot: "#4c1d95", ground: "#312e81", hill: "#1e1b4b", tree: "#0f172a", enemyColor: "#a855f7" },
+        { name: "ดินแดนภูเขาไฟ", skyTop: "#450a0a", skyBot: "#991b1b", ground: "#292524", hill: "#1c1917", tree: "#dc2626", enemyColor: "#f97316" },
+        { name: "ทุ่งหิมะเยือกแข็ง", skyTop: "#0284c7", skyBot: "#e0f2fe", ground: "#f8fafc", hill: "#cbd5e1", tree: "#64748b", enemyColor: "#06b6d4" }
+    ];
+
+    // สถานะเกม
+    let gameSpeed = 1;
+    let state = {
+        gold: 0,
+        gems: 0, // คูณพลังถาวร +50% ต่อเม็ด
+        loop: 1,
+        stage: 1,
+        killsInStage: 0,
+        killsRequired: 5,
+        scrollX: 0,
+        upgrades: {
+            atk: { lvl: 1, cost: 15, baseCost: 15, mult: 1.45 },
+            hp: { lvl: 1, cost: 15, baseCost: 15, mult: 1.4 },
+            crit: { lvl: 1, cost: 30, baseCost: 30, mult: 1.65 },
+            spd: { lvl: 1, cost: 40, baseCost: 40, mult: 1.75 },
+            gold: { lvl: 1, cost: 25, baseCost: 25, mult: 1.55 }
+        }
+    };
+
+    // คำนวณสเตตัสผู้เล่น
+    function getStats() {
+        const gemBonus = 1 + (state.gems * 0.5);
+        return {
+            atk: Math.floor((10 + state.upgrades.atk.lvl * 6 + Math.pow(state.upgrades.atk.lvl, 1.45)) * gemBonus),
+            maxHp: Math.floor((80 + state.upgrades.hp.lvl * 30 + Math.pow(state.upgrades.hp.lvl, 1.5)) * gemBonus),
+            critChance: Math.min(80, 5 + (state.upgrades.crit.lvl - 1) * 4),
+            atkSpeed: 1 + (state.upgrades.spd.lvl - 1) * 0.25, // ครั้งต่อวินาที
+            goldMult: 1 + (state.upgrades.gold.lvl - 1) * 0.25
+        };
+    }
+
+    let player = {
+        x: 150,
+        y: 210,
+        hp: 100,
+        atkTimer: 0,
+        animTime: 0,
+        hitFlash: 0,
+        attackAnim: 0
+    };
+
+    let enemy = null;
+    let floatingTexts = [];
+    let particles = [];
+
+    function spawnEnemy() {
+        const isBoss = (state.killsInStage === state.killsRequired - 1);
+        const scale = Math.pow(1.42, state.stage - 1) * (1 + (state.loop - 1) * 0.8);
+        const biome = BIOMES[(state.stage - 1) % BIOMES.length];
+        
+        const maxHp = Math.floor((isBoss ? 110 : 35) * scale);
+        enemy = {
+            x: 820,
+            y: 210,
+            hp: maxHp,
+            maxHp: maxHp,
+            atk: Math.floor((isBoss ? 14 : 6) * scale),
+            gold: Math.floor((isBoss ? 30 : 8) * scale * getStats().goldMult),
+            isBoss: isBoss,
+            color: isBoss ? "#ff0055" : biome.enemyColor,
+            size: isBoss ? 48 : 30,
+            atkTimer: 0,
+            hitFlash: 0
+        };
+    }
+
+    function addText(x, y, text, color, size = 16) {
+        floatingTexts.push({ x, y, text, color, size, life: 1.0, vy: -45 });
+    }
+
+    function addParticles(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 140,
+                vy: (Math.random() - 1) * 120,
+                color,
+                size: Math.random() * 4 + 2,
+                life: 1.0
+            });
+        }
+    }
+
+    function setSpeed(s) {
+        gameSpeed = s;
+        document.querySelectorAll('#controls-bar .ctrl-btn').forEach(btn => {
+            if (btn.id.startsWith('speed-')) btn.classList.remove('active');
+        });
+        document.getElementById(`speed-${s}`).classList.add('active');
+    }
+
+    function buyUpgrade(type) {
+        const up = state.upgrades[type];
+        if (state.gold >= up.cost) {
+            state.gold -= up.cost;
+            up.lvl++;
+            up.cost = Math.floor(up.baseCost * Math.pow(up.mult, up.lvl - 1));
+            
+            // ถ้าอัป HP ให้ฮีลส่วนที่เพิ่มทันที
+            if (type === 'hp') {
+                player.hp = Math.min(getStats().maxHp, player.hp + 40);
+            }
+            updateUI();
+        }
+    }
+
+    function doPrestige() {
+        if (state.stage < 5) return;
+        const gainedGems = Math.floor((state.stage - 4) * 1.5) + 1;
+        state.gems += gainedGems;
+        state.loop++;
+        state.stage = 1;
+        state.killsInStage = 0;
+        state.gold = 0;
+        
+        // รีเซ็ตเลเวลอัปเกรด (แต่เก็บเพชรคูณดาเมจถาวรไว้)
+        for (let k in state.upgrades) {
+            state.upgrades[k].lvl = 1;
+            state.upgrades[k].cost = state.upgrades[k].baseCost;
+        }
+        
+        player.hp = getStats().maxHp;
+        spawnEnemy();
+        showBanner(`✨ จุติสำเร็จ! ได้รับ +${gainedGems} 💎 (พลังเพิ่ม +${state.gems * 50}%)`);
+        updateUI();
+    }
+
+    function showBanner(msg) {
+        const b = document.getElementById('floating-banner');
+        b.textContent = msg;
+        b.style.opacity = '1';
+    }
+
+    function updateUI() {
+        const stats = getStats();
+        const biome = BIOMES[(state.stage - 1) % BIOMES.length];
+
+        document.getElementById('stage-display').textContent = `ด่าน ${state.stage} - ${biome.name} (${state.killsInStage}/${state.killsRequired})`;
+        document.getElementById('loop-display').textContent = `ลูปที่: ${state.loop}`;
+        document.getElementById('gold-display').textContent = state.gold.toLocaleString();
+        document.getElementById('gem-display').textContent = state.gems.toLocaleString();
+
+        // อัปเดตการ์ด
+        document.getElementById('lvl-atk').textContent = `Lv.${state.upgrades.atk.lvl}`;
+        document.getElementById('desc-atk').textContent = `ดาเมจ: ${stats.atk.toLocaleString()}`;
+        document.getElementById('cost-atk').textContent = `💰 ${state.upgrades.atk.cost.toLocaleString()}`;
+        document.getElementById('up-atk').classList.toggle('disabled', state.gold < state.upgrades.atk.cost);
+
+        document.getElementById('lvl-hp').textContent = `Lv.${state.upgrades.hp.lvl}`;
+        document.getElementById('desc-hp').textContent = `HP สูงสุด: ${stats.maxHp.toLocaleString()}`;
+        document.getElementById('cost-hp').textContent = `💰 ${state.upgrades.hp.cost.toLocaleString()}`;
+        document.getElementById('up-hp').classList.toggle('disabled', state.gold < state.upgrades.hp.cost);
+
+        document.getElementById('lvl-crit').textContent = `Lv.${state.upgrades.crit.lvl}`;
+        document.getElementById('desc-crit').textContent = `โอกาส: ${stats.critChance}% (x2)`;
+        document.getElementById('cost-crit').textContent = `💰 ${state.upgrades.crit.cost.toLocaleString()}`;
+        document.getElementById('up-crit').classList.toggle('disabled', state.gold < state.upgrades.crit.cost);
+
+        document.getElementById('lvl-spd').textContent = `Lv.${state.upgrades.spd.lvl}`;
+        document.getElementById('desc-spd').textContent = `ความเร็ว: ${stats.atkSpeed.toFixed(2)}/วิ`;
+        document.getElementById('cost-spd').textContent = `💰 ${state.upgrades.spd.cost.toLocaleString()}`;
+        document.getElementById('up-spd').classList.toggle('disabled', state.gold < state.upgrades.spd.cost);
+
+        document.getElementById('lvl-gold').textContent = `Lv.${state.upgrades.gold.lvl}`;
+        document.getElementById('desc-gold').textContent = `รับทอง: +${(state.upgrades.gold.lvl - 1) * 25}%`;
+        document.getElementById('cost-gold').textContent = `💰 ${state.upgrades.gold.cost.toLocaleString()}`;
+        document.getElementById('up-gold').classList.toggle('disabled', state.gold < state.upgrades.gold.cost);
+
+        const pBtn = document.getElementById('prestige-btn');
+        if (state.stage >= 5) {
+            const gain = Math.floor((state.stage - 4) * 1.5) + 1;
+            pBtn.disabled = false;
+            pBtn.textContent = `✨ จุติตอนนี้ (รับ +${gain} 💎)`;
+        } else {
+            pBtn.disabled = true;
+            pBtn.textContent = `✨ จุติได้เมื่อถึงด่าน 5`;
+        }
+    }
+
+    // ลูปหลักของเกม
+    let lastTime = performance.now();
+    spawnEnemy();
+    player.hp = getStats().maxHp;
+    updateUI();
+
+    function gameLoop(now) {
+        const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const dt = rawDt * gameSpeed;
+
+        update(dt);
+        render();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function update(dt) {
+        const stats = getStats();
+        player.animTime += dt * 8;
+        if (player.hitFlash > 0) player.hitFlash -= dt * 5;
+        if (player.attackAnim > 0) player.attackAnim -= dt * 6;
+
+        // ระยะต่อสู้
+        const stopDistance = enemy ? enemy.x - player.x : 999;
+
+        if (stopDistance > 65) {
+            // กำลังวิ่งหาศัตรู
+            state.scrollX += dt * 150;
+            if (enemy) enemy.x -= dt * 150;
+            // ฟื้นฟูเลือดเล็กน้อยระหว่างวิ่ง
+            player.hp = Math.min(stats.maxHp, player.hp + stats.maxHp * 0.04 * dt);
+        } else if (enemy) {
+            // ยืนปะทะ
+            if (enemy.hitFlash > 0) enemy.hitFlash -= dt * 5;
+
+            // ผู้เล่นโจมตี
+            player.atkTimer += dt;
+            if (player.atkTimer >= 1 / stats.atkSpeed) {
+                player.atkTimer = 0;
+                player.attackAnim = 1;
+                const isCrit = Math.random() * 100 < stats.critChance;
+                const dmg = Math.floor(stats.atk * (isCrit ? 2 : 1));
+                enemy.hp -= dmg;
+                enemy.hitFlash = 1;
+                
+                addText(enemy.x, enemy.y - enemy.size - 10, isCrit ? `CRIT! ${dmg}` : `${dmg}`, isCrit ? "#facc15" : "#ffffff", isCrit ? 22 : 16);
+                addParticles(enemy.x, enemy.y - enemy.size / 2, isCrit ? "#facc15" : "#fff", isCrit ? 12 : 6);
+
+                if (enemy.hp <= 0) {
+                    // ฆ่าศัตรูสำเร็จ
+                    state.gold += enemy.gold;
+                    addText(enemy.x, enemy.y - 20, `+${enemy.gold} 💰`, "#ffd700", 16);
+                    addParticles(enemy.x, enemy.y - 15, enemy.color, 18);
+
+                    state.killsInStage++;
+                    if (state.killsInStage >= state.killsRequired) {
+                        state.killsInStage = 0;
+                        state.stage++;
+                        const nextBiome = BIOMES[(state.stage - 1) % BIOMES.length];
+                        showBanner(`เข้าสู่ด่าน ${state.stage}: ${nextBiome.name}!`);
+                        player.hp = Math.min(stats.maxHp, player.hp + stats.maxHp * 0.35);
+                    } else if (state.killsInStage === state.killsRequired - 1) {
+                        showBanner(`⚠️ บอสประจำด่าน ${state.stage} กำลังมา!`);
+                    }
+
+                    spawnEnemy();
+                    updateUI();
+                }
+            }
+
+            // ศัตรูโจมตี
+            enemy.atkTimer += dt;
+            if (enemy.atkTimer >= 1.2) {
+                enemy.atkTimer = 0;
+                player.hp -= enemy.atk;
+                player.hitFlash = 1;
+                addText(player.x, player.y - 45, `-${enemy.atk}`, "#f87171", 15);
+
+                if (player.hp <= 0) {
+                    // ตาย -> วนลูปกลับต้นด่านปัจจุบัน (ไม่เสียของ!)
+                    player.hp = stats.maxHp;
+                    state.killsInStage = 0;
+                    spawnEnemy();
+                    showBanner(`💀 พ่ายแพ้! รีเซ็ตด่าน ${state.stage} (อัปพลังเพื่อลุยต่อ)`);
+                    updateUI();
+                }
+            }
+        }
+
+        // อัปเดตเอฟเฟกต์ข้อความลอย
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            let t = floatingTexts[i];
+            t.y += t.vy * dt;
+            t.life -= dt * 1.4;
+            if (t.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // อัปเดต Particle
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 300 * dt;
+            p.life -= dt * 1.8;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    function render() {
+        const biome = BIOMES[(state.stage - 1) % BIOMES.length];
+        const stats = getStats();
+
+        // 1. ท้องฟ้า (Gradient)
+        const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        sky.addColorStop(0, biome.skyTop);
+        sky.addColorStop(1, biome.skyBot);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 2. ภูเขาด้านหลัง (Parallax ช้า)
+        ctx.fillStyle = biome.hill;
+        const hillOffset = -(state.scrollX * 0.25) % 240;
+        for (let x = hillOffset - 240; x < canvas.width + 240; x += 240) {
+            ctx.beginPath();
+            ctx.moveTo(x, 210);
+            ctx.lineTo(x + 120, 110);
+            ctx.lineTo(x + 240, 210);
+            ctx.fill();
+        }
+
+        // 3. ต้นไม้/เสา (Parallax กลาง)
+        ctx.fillStyle = biome.tree;
+        const treeOffset = -(state.scrollX * 0.6) % 160;
+        for (let x = treeOffset - 160; x < canvas.width + 160; x += 160) {
+            ctx.fillRect(x + 40, 165, 10, 45);
+            ctx.beginPath();
+            ctx.arc(x + 45, 160, 22, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 4. พื้นดิน
+        ctx.fillStyle = biome.ground;
+        ctx.fillRect(0, 210, canvas.width, 70);
+
+        // ลายเส้นบนพื้นดินให้รู้ว่ากำลังวิ่ง
+        ctx.fillStyle = "rgba(0,0,0,0.12)";
+        const floorOffset = -(state.scrollX) % 60;
+        for (let x = floorOffset - 60; x < canvas.width + 60; x += 60) {
+            ctx.fillRect(x, 225, 25, 6);
+        }
+
+        // 5. วาดผู้เล่น (ฮีโร่)
+        const bounce = Math.abs(Math.sin(player.animTime)) * 6;
+        const pX = player.x + (player.attackAnim * 18);
+        const pY = player.y - bounce;
+
+        // เงาใต้เท้า
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.beginPath();
+        ctx.ellipse(player.x, 212, 18, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ตัวฮีโร่
+        ctx.fillStyle = player.hitFlash > 0 ? "#fff" : "#3b82f6";
+        ctx.fillRect(pX - 14, pY - 36, 28, 36);
+        // ผ้าคลุม / ตา
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillRect(pX - 18, pY - 32, 8, 22);
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(pX + 2, pY - 28, 8, 5);
+        // ดาบ
+        ctx.save();
+        ctx.translate(pX + 12, pY - 18);
+        ctx.rotate((player.attackAnim > 0 ? 1.1 : -0.3));
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(0, -24, 6, 26);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(-4, -2, 14, 4);
+        ctx.restore();
+
+        // หลอดเลือดผู้เล่น
+        drawBar(player.x - 25, player.y - 54, 50, 7, player.hp / stats.maxHp, "#22c55e");
+
+        // 6. วาดศัตรู
+        if (enemy) {
+            const eBounce = Math.abs(Math.sin(player.animTime * 0.8 + 1)) * 5;
+            const eY = enemy.y - eBounce;
+
+            ctx.fillStyle = "rgba(0,0,0,0.25)";
+            ctx.beginPath();
+            ctx.ellipse(enemy.x, 212, enemy.size * 0.6, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = enemy.hitFlash > 0 ? "#fff" : enemy.color;
+            ctx.fillRect(enemy.x - enemy.size / 2, eY - enemy.size, enemy.size, enemy.size);
+
+            // ตาแดงมอนสเตอร์
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(enemy.x - enemy.size / 3, eY - enemy.size + 8, 6, 6);
+            if (enemy.isBoss) {
+                ctx.fillStyle = "#facc15"; // มงกุฎบอส
+                ctx.beginPath();
+                ctx.moveTo(enemy.x - 14, eY - enemy.size);
+                ctx.lineTo(enemy.x - 8, eY - enemy.size - 12);
+                ctx.lineTo(enemy.x, eY - enemy.size - 4);
+                ctx.lineTo(enemy.x + 8, eY - enemy.size - 12);
+                ctx.lineTo(enemy.x + 14, eY - enemy.size);
+                ctx.fill();
+            }
+
+            // หลอดเลือดศัตรู
+            drawBar(enemy.x - enemy.size / 2 - 4, eY - enemy.size - (enemy.isBoss ? 22 : 12), enemy.size + 8, 6, enemy.hp / enemy.maxHp, "#ef4444");
+        }
+
+        // 7. Particles
+        for (let p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        // 8. ข้อความดาเมจ / ทอง
+        for (let t of floatingTexts) {
+            ctx.globalAlpha = Math.max(0, t.life);
+            ctx.font = `bold ${t.size}px Kanit`;
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#000";
+            ctx.fillText(t.text, t.x + 1, t.y + 1);
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, t.x, t.y);
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function drawBar(x, y, w, h, ratio, color) {
+        ratio = Math.max(0, Math.min(1, ratio));
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w * ratio, h);
+    }
+
+    requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
